@@ -227,25 +227,17 @@ task :build_aul2 do
   require "json"
   require "yaml"
 
-  translations = {}
-  paramters = YAML.load_file("./parameters.yml")["parameters"]
+  parameters = YAML.load_file("./parameters.yml")["parameters"]
   key_to_label = JSON.load_file("./lua/key_to_label.json")
-  paramters.each do |key, value|
-    translations[key_to_label[key]] = value["english_label"]
-    if value["type"] == "select"
-      value["items"].each do |item|
-        translations[item["label"]] = item["english_label"]
-      end
-    end
-    if value["type"] == "group"
-      value["parameters"].each do |subkey, subvalue|
-        translations[key_to_label[subkey]] = subvalue["english_label"]
-        if subvalue["type"] == "select"
-          subvalue["items"].each do |item|
-            translations[item["label"]] = item["english_label"]
-          end
-        end
-      end
+  common = { "入力のリサイズ" => "Resize Input", "有効" => "Enabled", "高さ" => "Height" }
+  translations = { "強度" => "Intensity" }
+  old_translations = {}
+  parameters.flat_map { |key, value| [[key, value], *value["parameters"]&.to_a] }.each do |key, value|
+    # 現行版はグループ名::を除いた表示名で翻訳するため、同名の項目は訳を共有する。
+    translations[value.fetch("label")] ||= value.fetch("english_label")
+    old_translations[key_to_label.fetch(key)] = value.fetch("english_label")
+    value["items"]&.each do |item|
+      common[item.fetch("label")] = item.fetch("english_label")
     end
   end
 
@@ -253,15 +245,13 @@ task :build_aul2 do
     file.puts <<~EOS
     ; parameters.ymlとRakefileから自動生成。
     ; 手動で編集しないこと。
-    [ntsc-rs]
-
-    これは旧バージョンからの移行用スクリプトです。新しいスクリプトを使用してください。=This is a migration script from the old version. Please use the new script.
-    入力のリサイズ=Resize Input
-    有効=Enabled
-    高さ=Height
     EOS
-    translations.each do |jp, en|
-      file.puts "#{jp}=#{en}"
+    { "ntsc-rs.anm2" => translations, "ntsc-rs" => old_translations }.each do |name, labels|
+      file.puts "[#{name}]"
+      if name == "ntsc-rs"
+        file.puts "これは旧バージョンからの移行用スクリプトです。新しいスクリプトを使用してください。=This is a migration script from the old version. Please use the new script."
+      end
+      common.merge(labels).each { |jp, en| file.puts "#{jp}=#{en}" }
     end
   end
 end
